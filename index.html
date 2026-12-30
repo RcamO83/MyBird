@@ -21,8 +21,30 @@
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; padding: 18px; background: var(--bg); color: var(--text); }
     .container { max-width: 1020px; margin: 0 auto; }
-    h1 { margin: 0 0 4px; font-size: 1.5rem; letter-spacing: 0.4px; }
-    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 16px; }
+    h1 { margin: 0; font-size: 1.5rem; letter-spacing: 0.4px; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin: 2px 0 0; }
+
+    /* Header mit logo1.jpg */
+    .brand-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      border-radius: 12px;
+      border: 1px solid #2b2f3c;
+      background: linear-gradient(90deg, rgba(13,15,20,0.92) 0%, rgba(22,25,34,0.85) 100%),
+                  url('logo1.jpg') center/cover no-repeat;
+    }
+    .brand-logo {
+      width: 96px;
+      height: 54px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid rgba(255, 196, 0, 0.45);
+      box-shadow: 0 0 12px rgba(255, 140, 0, 0.2);
+      flex-shrink: 0;
+    }
 
     .controls {
       display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
@@ -117,8 +139,13 @@
 </head>
 <body>
   <div class="container">
-    <h1>Firebird ALDL Pro</h1>
-    <div class="sub">1992 Pontiac Firebird 3.1L V6 (ECM 1227730 / $88) &bull; Jumperless USB ALDL (8192 Baud, 8N1)</div>
+    <div class="brand-header">
+      <img src="logo1.jpg" alt="Firebird Logo" class="brand-logo" />
+      <div>
+        <h1>Firebird ALDL Pro</h1>
+        <div class="sub">1992 Pontiac Firebird 3.1L V6 (ECM 1227730 / $88) &bull; Jumperless USB ALDL (8192 Baud, 8N1)</div>
+      </div>
+    </div>
 
     <div class="controls">
       <select id="baudSelect">
@@ -266,17 +293,14 @@
       document.getElementById('spark').textContent = d.spark;
       document.getElementById('batt').textContent = d.batt.toFixed(1);
 
-      // Kühlmittel
       if (d.coolant < 70) setBadge('coolantBadge', 'Kalt / Warmup', 'info');
       else if (d.coolant <= 102) setBadge('coolantBadge', 'Optimal', 'ok');
       else setBadge('coolantBadge', 'Zu heiß!', 'err');
 
-      // O2 Rich / Lean
       if (d.o2 < 350) setBadge('o2Badge', 'LEAN (mager)', 'warn');
       else if (d.o2 > 600) setBadge('o2Badge', 'RICH (fett)', 'err');
       else setBadge('o2Badge', 'Stöchio / OK', 'ok');
 
-      // BLM / INT
       if (d.blm > 138) setBadge('blmBadge', 'LEAN (fettet an)', 'warn');
       else if (d.blm < 118) setBadge('blmBadge', 'RICH (magert ab)', 'err');
       else setBadge('blmBadge', 'Optimal (~128)', 'ok');
@@ -285,17 +309,14 @@
       else if (d.intVal < 118) setBadge('intBadge', 'RICH', 'err');
       else setBadge('intBadge', 'OK (~128)', 'ok');
 
-      // IAC
       if (d.iac >= 20 && d.iac <= 40) setBadge('iacBadge', 'Ideal (20–40)', 'ok');
       else if (d.iac < 15) setBadge('iacBadge', 'Zu tief / Falschluft?', 'warn');
       else setBadge('iacBadge', 'Hoch / Warmlauf', 'info');
 
-      // Bordspannung
       if (d.batt >= 13.5 && d.batt <= 14.8) setBadge('battBadge', 'OK', 'ok');
       else if (d.batt < 12.2) setBadge('battBadge', 'Niedrig', 'err');
       else setBadge('battBadge', 'Prüfen', 'warn');
 
-      // Live-Diagnose-Banner
       const diag = [];
       if (d.blm > 138 || d.o2 < 300) diag.push('<strong>Tendenz LEAN (zu mager):</strong> ECM fettet an. Falschluft, Unterdruckschläuche oder niedrigen Benzindruck prüfen.');
       else if (d.blm < 118 || d.o2 > 680) diag.push('<strong>Tendenz RICH (zu fett):</strong> ECM magert ab. Benzindruckregler, undichte Düsen oder CTS prüfen.');
@@ -307,7 +328,6 @@
       }
       document.getElementById('liveDiag').innerHTML = diag.join(' ');
 
-      // DTCs
       const list = document.getElementById('dtcList');
       const badge = document.getElementById('dtcBadge');
       if (!d.dtcs || d.dtcs.length === 0) {
@@ -324,7 +344,6 @@
       }
     }
 
-    // Relearn-Assistent
     function formatTime(s) {
       const m = Math.floor(s / 60), r = s % 60;
       return `${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;
@@ -375,7 +394,6 @@
       }, 1000);
     };
 
-    // Offline-Suche
     function renderLookup(q = '') {
       const f = q.trim().toLowerCase();
       const box = document.getElementById('lookupList');
@@ -391,7 +409,6 @@
     document.getElementById('dtcSearch').oninput = e => renderLookup(e.target.value);
     renderLookup();
 
-    // Demo-Modus (wechselt Normal -> Lean -> Rich)
     demoBtn.onclick = () => {
       if (demoTimer) {
         clearInterval(demoTimer); demoTimer = null;
@@ -404,7 +421,7 @@
       let step = 0;
       demoTimer = setInterval(() => {
         step++;
-        const phase = Math.floor(step / 5) % 3; // 0=Normal, 1=Lean, 2=Rich
+        const phase = Math.floor(step / 5) % 3;
         const o2 = phase === 0 ? 480 : phase === 1 ? 210 : 790;
         const blm = phase === 0 ? 128 : phase === 1 ? 144 : 112;
         const intVal = phase === 0 ? 127 : phase === 1 ? 141 : 114;
@@ -419,7 +436,6 @@
       }, 900);
     };
 
-    // Web Serial API (aldlobd1uj @ 8192 Baud 8N1)
     connectBtn.onclick = async () => {
       if (demoTimer) demoBtn.click();
       if (!('serial' in navigator)) { alert('Bitte Google Chrome oder Edge am Laptop verwenden.'); return; }
