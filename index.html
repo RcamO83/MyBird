@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Firebird ALDL Pro – Live-Monitor, Relearn &amp; Diagnose</title>
+  <title>Firebird ALDL Pro – Live-Monitor, Relearn, Ersatzteile &amp; Diagnose</title>
   <style>
     :root {
       --bg: #0d0f14;
@@ -59,6 +59,7 @@
     button { background: var(--accent); color: #000; font-weight: 700; border: none; cursor: pointer; }
     button.secondary { background: #262c38; color: var(--text); font-weight: 600; }
     button.relearn { background: #1e2a3d; color: var(--info); border: 1px solid #304766; font-weight: 700; }
+    button.parts { background: #232018; color: var(--warn); border: 1px solid #5c491d; font-weight: 700; }
     button.danger { background: var(--danger); color: #fff; }
     button:disabled { opacity: 0.4; cursor: not-allowed; }
     .status { margin-left: auto; font-size: 0.86rem; color: var(--muted); font-weight: 600; }
@@ -89,6 +90,27 @@
       background: #0b0e14; padding: 10px 12px; border-radius: 8px;
     }
     .timer { font-family: ui-monospace, monospace; font-size: 1.25rem; font-weight: 700; color: var(--accent); min-width: 70px; }
+
+    /* Ersatzteile Panel */
+    #partsPanel { display: none; border-color: #5c491d; background: #16140f; }
+    .parts-list { display: grid; gap: 10px; margin-top: 10px; max-height: 460px; overflow-y: auto; }
+    .part-card {
+      background: var(--card2); border: 1px solid #2c2f3d;
+      border-radius: 8px; padding: 12px; font-size: 0.86rem; line-height: 1.48;
+    }
+    .part-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 6px; gap: 8px; flex-wrap: wrap;
+    }
+    .part-name { font-weight: 700; font-size: 0.96rem; color: var(--accent); }
+    .part-codes {
+      font-size: 0.75rem; font-weight: 700; padding: 2px 8px;
+      border-radius: 99px; background: rgba(255,176,32,0.16); color: var(--warn);
+    }
+    .part-sec { margin-top: 5px; color: #d6dbe6; }
+    .part-sec strong { color: #eef1f5; }
+    .part-sec.init { color: #b8e6ff; }
+    .part-sec.init strong { color: var(--info); }
 
     /* Live Grid */
     .grid {
@@ -166,6 +188,7 @@
       <button id="pollBtn" class="secondary" disabled>Live-Abfrage</button>
       <button id="demoBtn" class="secondary">Beispiel / Demo</button>
       <button id="relearnToggleBtn" class="relearn">Anlernmodus (Idle Relearn)</button>
+      <button id="partsToggleBtn" class="parts">Ersatzteile &amp; Wechsel-Guide</button>
       <button id="disconnectBtn" class="danger" disabled>Trennen</button>
       <span id="status" class="status">Nicht verbunden</span>
     </div>
@@ -189,6 +212,16 @@
           Ziel warm: Kühlmittel ≥ 85 °C &bull; IAC 20–40 &bull; BLM 118–138
         </span>
       </div>
+    </div>
+
+    <!-- ERSATZTEILE & WECHSEL-GUIDE PANEL -->
+    <div id="partsPanel" class="panel">
+      <div class="panel-title">
+        <span>Ersatzteile, Wechsel-Anleitung &amp; Initialisierung / Anlernen (3.1L V6)</span>
+        <button id="closePartsBtn" class="secondary" style="padding:4px 10px; font-size:0.8rem;">Schließen</button>
+      </div>
+      <input id="partsSearch" type="text" placeholder="Teil suchen (z. B. IAC, TPS, MAP, O2, Zündung, Düsen, VSS)..." style="width:100%;" />
+      <div id="partsList" class="parts-list"></div>
     </div>
 
     <!-- LIVE WERTE -->
@@ -261,6 +294,93 @@
       54: { title: "Kraftstoffpumpen-Relais / Spannung zu niedrig", action: "Pumpen-Relais, Sicherung & Öldruckschalter prüfen. Pumpe muss bei Zündung AN ca. 2 Sek. anlaufen." },
       55: { title: "Steuergerät (ECM) – interner Fehler", action: "Massepunkte prüfen. Kommt der Code sofort wieder, ist meist das ECM (1227730) defekt." }
     };
+
+    const PARTS_GUIDE = [
+      {
+        name: "IAC-Ventil (Leerlaufregler / Idle Air Control)",
+        codes: "Code 35 • unruhiger Leerlauf",
+        location: "Hinten/seitlich am Drosselklappengehäuse (Throttle Body).",
+        replace: "Zündung AUS, Stecker abziehen, 2 Schrauben (oder großes Gewinde) lösen. Kanal im Drosselklappengehäuse gründlich mit Drosselklappenreiniger säubern. Neuen O-Ring leicht einölen, Spitze des neuen IAC vor dem Einbau max. ca. 28 mm (1 1/8\") herausstehen lassen, dann einsetzen & anziehen.",
+        init: "Wichtig! Batterie 20 Sek. abklemmen → Zündung AN (Motor AUS) 5 Sek. → Zündung AUS 10 Sek. → Motor ohne Gas starten & im Anlernmodus warmfahren. Ziel in der App: 20–40 Steps bei warmem Motor in P."
+      },
+      {
+        name: "TPS (Drosselklappensensor / Throttle Position Sensor)",
+        codes: "Code 21 / 22 • ruckeln beim Gasgeben",
+        location: "Seitlich an der Drosselklappenwelle.",
+        replace: "Stecker abziehen, beide Halteschrauben entfernen, Sensor gerade abziehen. Neuen TPS so aufsetzen, dass der Mitnehmer sauber in der Drosselklappenwelle greift, und Schrauben handfest anziehen.",
+        init: "Kontrolle mit ALDL oder Multimeter (Zündung AN, Motor AUS): Leerlauf-Wert muss bei ca. 0,45–0,60 V (ca. 0–2 % in der App) liegen, Vollgas ca. 4,0–4,5 V (~100 %). Danach Batterie kurz abklemmen → Anlernmodus starten."
+      },
+      {
+        name: "MAP-Sensor (Saugrohrdrucksensor)",
+        codes: "Code 33 / 34 • sägt / fett / mager",
+        location: "An der Spritzwand (Firewall) bzw. Halter am Ansaugtrakt, verbunden über dünnen Vakuumschlauch.",
+        replace: "Stecker & Vakuumschlauch abziehen, Sensor aus der Halterung nehmen. Schlauch unbedingt auf Risse/Härte prüfen und ggf. gleich mit erneuern. Neuen Sensor einklipsen, Schlauch & Stecker fest aufstecken.",
+        init: "Kein spezielles Anlernen nötig. Fehlercode per Batterie-Reset (20 Sek.) löschen und Probefahrt machen, damit BLM neu lernt."
+      },
+      {
+        name: "O2-Sensor (Lambdasonde)",
+        codes: "Code 13 / 44 / 45 • hoher Verbrauch",
+        location: "Im Abgaskrümmer / Hosenrohr (Beifahrer- bzw. Fahrerseite vor dem Kat).",
+        replace: "Motor abkühlen lassen! Stecker lösen, mit 22-mm-Lambdasondennuss (oder Maulschlüssel) ausschrauben. Bei festsitzender Sonde Rostlöser einwirken lassen. Neues Gewinde nur dünn mit Kupfer-/Anti-Seize-Paste bestreichen (Spitze/Kappe frei lassen!), einschrauben und Stecker verlegen (weg vom Krümmer).",
+        init: "Batterie 20 Sek. abklemmen zum Löschen der alten Fuel-Trim-Werte (BLM). Motor warmfahren bis Closed Loop aktiv ist – in der App muss der O2-Wert zügig zwischen ca. 100 mV und 850 mV pendeln."
+      },
+      {
+        name: "CTS (Kühlmitteltemperatursensor, 2-polig für ECM)",
+        codes: "Code 14 / 15 • schlechter Kalt-/Warmstart",
+        location: "Vorne am Thermostatgehäuse / Ansaugbrücke (der 2-polige Sensor, nicht der 1-polige für das Kombiinstrument).",
+        replace: "Kühlmittel etwas abkühlen lassen (Verbrühungsgefahr!), Stecker abziehen, Sensor zügig herausschrauben und neuen Sensor mit etwas Dichtband/Gewindedichtmittel sofort eindrehen. Kühlmittelstand danach kontrollieren & ggf. entlüften.",
+        init: "Kein Anlernen nötig. Per ALDL prüfen: kalt = Umgebungstemperatur, betriebswarm = ca. 85–95 °C (je nach Thermostat, z. B. 180 °F ≈ 82 °C)."
+      },
+      {
+        name: "IAT / MAT (Ansauglufttemperatursensor)",
+        codes: "Code 23 / 25",
+        location: "Im Ansaugschlauch / Luftfilterkasten oder Ansaugplenum.",
+        replace: "Stecker abziehen, Sensor herausdrehen bzw. aus dem Gummiring ziehen und neuen einsetzen.",
+        init: "Keine Initialisierung nötig. Fehlercode per Batterie-Reset löschen."
+      },
+      {
+        name: "ICM (Zündmodul) & Zündzeitpunkt einstellen (EST)",
+        codes: "Code 41 / 42 • kein Zündfunke / Aussetzer",
+        location: "Im Zündverteiler (Distributor) unter der Verteilerkappe.",
+        replace: "Batterie abklemmen, Verteilerkappe abnehmen, Rotor/Abdeckung entfernen. Stecker am ICM lösen, 2 Schrauben entfernen. Unter das NEUE Zündmodul zwingend die beiliegende Wärmeleitpaste (dielectric/thermal grease) dünn & vollflächig auftragen – sonst überhitzt es!",
+        init: "Basis-Zündung einstellen: Motor warmfahren, dann den braun-schwarzen EST-Bypass-Stecker trennen → mit Blitzpistole auf Werkswert blitzen (meist 10° v. OT laut Aufkleber im Motorraum) → Motor AUS → Stecker wieder verbinden → Batterie 20 Sek. abklemmen (löscht Code 42!)."
+      },
+      {
+        name: "EGR-Ventil & EGR-Solenoid (Abgasrückführung)",
+        codes: "Code 32 • Klopfen / unrunder Leerlauf",
+        location: "Am Ansaugkrümmer (Ventil) und über Vakuumschläuche am Solenoid.",
+        replace: "Vakuumschlauch abziehen, 2 Befestigungsmuttern lösen, alte Dichtung restlos entfernen. Neue Dichtung auflegen, neues Ventil montieren. Alle Vakuumleitungen auf Risse kontrollieren.",
+        init: "Kein Anlernen nötig. Batterie-Reset löscht Code 32; anschließend Probefahrt im Teillastbereich."
+      },
+      {
+        name: "Klopfsensor (ESC / Knock Sensor)",
+        codes: "Code 43 • Zündrücknahme",
+        location: "Unten seitlich im Motorblock (Kühlwassermantel).",
+        replace: "Stecker abziehen (Vorsicht, Kabel ist oft spröde!). Sensor ausschrauben – Achtung, es läuft Kühlwasser aus! Neuen Sensor zügig mit etwas Gewindedichtmittel einschrauben (nicht zu fest anziehen, Drehmoment ca. 14–20 Nm / handfest + leicht nachziehen). Kühlmittel auffüllen.",
+        init: "Kein Anlernen nötig. Fehlercode per Batterie-Reset löschen."
+      },
+      {
+        name: "Einspritzdüsen & Benzindruckregler (FPR)",
+        codes: "Code 44 / 45 • Benzinverbrauch / Druckabfall",
+        location: "Unter dem oberen Ansaugplenum an den Fuel Rails.",
+        replace: "Benzindruck abbauen (Sicherung Pumpe ziehen, Motor kurz orgeln lassen), Batterie abklemmen. Plenum & Drosselklappe abbauen, Fuel Rail lösen. Alle O-Ringe der neuen Düsen leicht mit Motoröl/Vaseline benetzen, nie trocken einpressen. Beim Druckregler prüfen, dass kein Benzin im Vakuumschlauch steht.",
+        init: "Batterie-Reset (20 Sek.) zwingend erforderlich, damit die alten BLM-Korrekturwerte gelöscht werden! Zündung 2–3× für 2 Sek. AN (Benzinleitung entlüften & auf Dichtheit prüfen!), dann starten & Anlernmodus + Probefahrt durchführen."
+      },
+      {
+        name: "VSS (Geschwindigkeitssensor am Getriebe)",
+        codes: "Code 24 • kein Tacho / kein Lockup",
+        location: "Hinten am Ausgangsgehäuse des TH700-R4 Automatikgetriebes.",
+        replace: "Stecker abziehen, Halteschraube & Bügel entfernen, Sensor gerade herausziehen. O-Ring am neuen VSS prüfen/leicht einölen, einsetzen und festschrauben.",
+        init: "Kein Anlernen nötig. Im Fahrbetrieb per ALDL prüfen, ob Geschwindigkeit (km/h) sauber mit dem Tacho mitläuft."
+      },
+      {
+        name: "Kraftstoffpumpe & Kraftstoffpumpen-Relais",
+        codes: "Code 54 • Motor startet nicht",
+        location: "Relais an der Spritzwand/Fahrerseite; Pumpe im Tank.",
+        replace: "Zuerst immer Relais & Sicherung prüfen/tauschen (oft nur ein 10-€-Relais!). Bei Pumpentausch: Batterie abklemmen, Tank absenken oder Revisionsklappe nutzen, Tankgeber-Dichtung & Sieb immer mit erneuern.",
+        init: "Nach dem Einbau Zündung 3–4× für je 2 Sek. AN (Systemdruck aufbauen & auf Lecks prüfen), danach starten."
+      }
+    ];
 
     const RELEARN_STEPS = [
       { title: "Zündung AN (Motor AUS)", desc: "Schlüssel auf ON drehen, nicht starten. Das ECM fährt das IAC-Ventil in Nullposition.", sec: 5 },
@@ -358,6 +478,41 @@
       }
     }
 
+    // Ersatzteile-Panel
+    function renderParts(q = '') {
+      const f = q.trim().toLowerCase();
+      const box = document.getElementById('partsList');
+      const items = PARTS_GUIDE.filter(p =>
+        !f ||
+        p.name.toLowerCase().includes(f) ||
+        p.codes.toLowerCase().includes(f) ||
+        p.location.toLowerCase().includes(f) ||
+        p.replace.toLowerCase().includes(f) ||
+        p.init.toLowerCase().includes(f)
+      );
+      box.innerHTML = items.map(p => `
+        <div class="part-card">
+          <div class="part-head">
+            <span class="part-name">${p.name}</span>
+            <span class="part-codes">${p.codes}</span>
+          </div>
+          <div class="part-sec"><strong>Einbauort:</strong> ${p.location}</div>
+          <div class="part-sec"><strong>Wechsel:</strong> ${p.replace}</div>
+          <div class="part-sec init"><strong>Initialisieren / Anlernen:</strong> ${p.init}</div>
+        </div>`).join('') || '<div style="color:var(--muted);">Kein passendes Ersatzteil gefunden.</div>';
+    }
+    document.getElementById('partsToggleBtn').onclick = () => {
+      const p = document.getElementById('partsPanel');
+      p.style.display = p.style.display === 'block' ? 'none' : 'block';
+      renderParts(document.getElementById('partsSearch').value);
+    };
+    document.getElementById('closePartsBtn').onclick = () => {
+      document.getElementById('partsPanel').style.display = 'none';
+    };
+    document.getElementById('partsSearch').oninput = e => renderParts(e.target.value);
+    renderParts();
+
+    // Relearn-Panel
     function formatTime(s) {
       const m = Math.floor(s / 60), r = s % 60;
       return `${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;
@@ -408,6 +563,7 @@
       }, 1000);
     };
 
+    // DTC Lookup
     function renderLookup(q = '') {
       const f = q.trim().toLowerCase();
       const box = document.getElementById('lookupList');
@@ -423,6 +579,7 @@
     document.getElementById('dtcSearch').oninput = e => renderLookup(e.target.value);
     renderLookup();
 
+    // Demo-Modus
     demoBtn.onclick = () => {
       if (demoTimer) {
         clearInterval(demoTimer); demoTimer = null;
@@ -450,6 +607,7 @@
       }, 900);
     };
 
+    // Web Serial API (aldlobd1uj @ 8192 Baud 8N1)
     connectBtn.onclick = async () => {
       if (demoTimer) demoBtn.click();
       if (!('serial' in navigator)) { alert('Bitte Google Chrome oder Edge am Laptop verwenden.'); return; }
