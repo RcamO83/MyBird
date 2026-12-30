@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Firebird ALDL Reader & DTC Reparatur-Guide</title>
+  <style>
+    :root {
+      --bg: #0d0f14;
+      --card: #161922;
+      --border: #262b38;
+      --text: #eef1f5;
+      --muted: #8b94a5;
+      --accent: #e5ff00;
+      --ok: #38e27d;
+      --danger: #ff4d4d;
+      --warn: #ffb020;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 18px; background: var(--bg); color: var(--text); }
+    .container { max-width: 980px; margin: 0 auto; }
+    h1 { margin: 0 0 4px; font-size: 1.5rem; letter-spacing: 0.4px; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 16px; }
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      background: var(--card); border: 1px solid var(--border);
+      padding: 12px; border-radius: 10px; margin-bottom: 16px;
+    }
+    select, button {
+      padding: 9px 14px; border-radius: 8px; border: 1px solid var(--border);
+      font-size: 0.92rem; cursor: pointer;
+    }
+    select { background: #0f1218; color: var(--text); }
+    button { background: var(--accent); color: #000; font-weight: 700; border: none; }
+    button.secondary { background: #262c38; color: var(--text); font-weight: 600; }
+    button.danger { background: var(--danger); color: #fff; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .status { margin-left: auto; font-size: 0.88rem; color: var(--muted); font-weight: 600; }
+    .status.ok { color: var(--ok); }
+    .status.demo { color: var(--warn); }
+
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px; margin-bottom: 16px;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px;
+    }
+    .label { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    .val { font-size: 1.6rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    .unit { font-size: 0.85rem; color: var(--muted); font-weight: 400; }
+
+    .dtc-box {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px; margin-bottom: 16px;
+    }
+    .dtc-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .badge { padding: 3px 8px; border-radius: 99px; font-size: 0.75rem; font-weight: 700; }
+    .badge.ok { background: rgba(56,226,125,0.15); color: var(--ok); }
+    .badge.err { background: rgba(255,77,77,0.18); color: var(--danger); }
+    .dtc-item {
+      background: #10131a; border-left: 3px solid var(--danger);
+      padding: 10px 12px; border-radius: 6px; margin-top: 8px; font-size: 0.9rem;
+    }
+    .dtc-title { font-weight: 700; color: var(--danger); margin-bottom: 4px; }
+    .dtc-action { color: #d6dbe6; font-size: 0.86rem; line-height: 1.45; }
+    .dtc-action strong { color: var(--accent); }
+
+    .log-box {
+      background: #090b0f; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px; font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 0.8rem; color: #9aa5b8; height: 150px; overflow-y: auto;
+      white-space: pre-wrap; word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Firebird ALDL Live-Monitor</h1>
+    <div class="sub">1992 Pontiac Firebird 3.1L V6 (ECM 1227730 / $88) &bull; Live-Daten &amp; Reparatur-Guide</div>
+
+    <div class="controls">
+      <select id="baudSelect">
+        <option value="8192" selected>8192 Baud (Standard)</option>
+        <option value="160">160 Baud (Fallback)</option>
+      </select>
+      <button id="connectBtn">Kabel verbinden</button>
+      <button id="pollBtn" class="secondary" disabled>Live-Abfrage</button>
+      <button id="demoBtn" class="secondary">Beispiel / Demo starten</button>
+      <button id="disconnectBtn" class="danger" disabled>Trennen</button>
+      <span id="status" class="status">Nicht verbunden</span>
+    </div>
+
+    <div class="grid">
+      <div class="card"><div class="label">Drehzahl</div><div class="val"><span id="rpm">--</span> <span class="unit">RPM</span></div></div>
+      <div class="card"><div class="label">Kühlmittel</div><div class="val"><span id="coolant">--</span> <span class="unit">°C</span></div></div>
+      <div class="card"><div class="label">Drosselklappe</div><div class="val"><span id="tps">--</span> <span class="unit">%</span></div></div>
+      <div class="card"><div class="label">Geschwindigkeit</div><div class="val"><span id="kmh">--</span> <span class="unit">km/h</span></div></div>
+      <div class="card"><div class="label">O2 Sensor</div><div class="val"><span id="o2">--</span> <span class="unit">mV</span></div></div>
+      <div class="card"><div class="label">Bordspannung</div><div class="val"><span id="batt">--</span> <span class="unit">V</span></div></div>
+      <div class="card"><div class="label">BLM (Long Trim)</div><div class="val"><span id="blm">--</span></div></div>
+      <div class="card"><div class="label">INT (Short Trim)</div><div class="val"><span id="intVal">--</span></div></div>
+      <div class="card"><div class="label">IAC (Leerlauf)</div><div class="val"><span id="iac">--</span> <span class="unit">Steps</span></div></div>
+      <div class="card"><div class="label">Zündung</div><div class="val"><span id="spark">--</span> <span class="unit">°</span></div></div>
+    </div>
+
+    <div class="dtc-box">
+      <div class="dtc-header">
+        <div class="label" style="font-size:0.85rem; color:var(--text);">Gespeicherte Fehlercodes (DTC) &amp; Empfehlung</div>
+        <span id="dtcBadge" class="badge ok">Keine Fehler</span>
+      </div>
+      <div id="dtcList" style="color:var(--muted); font-size:0.9rem;">Keine aktiven Fehlercodes erkannt.</div>
+    </div>
+
+    <div class="label" style="margin-bottom:6px;">Rohdaten-Log (Hex)</div>
+    <div id="log" class="log-box">Warte auf Verbindung oder Demo-Start...</div>
+  </div>
+
+  <script>
+    // GM $88 Fehlercode-Datenbank inkl. konkreter Handlungsempfehlungen
+    const DTC_MAP = {
+      12: {
+        title: "Kein Drehzahlsignal (Start/End-Signal)",
+        action: "Kein Fehler – völlig normal bei Zündung AN und stehendem Motor. Nichts zu tun."
+      },
+      13: {
+        title: "Lambdasonde (O2) – Kreis offen",
+        action: "Stecker & Kabel der O2-Sonde am Krümmer auf Hitzeschäden/Bruch prüfen. Motor richtig warmfahren (Closed Loop). Bleibt die Spannung starr bei ~450 mV, Sonde tauschen."
+      },
+      14: {
+        title: "Kühlmitteltemperatursensor (CTS) – Signal zu hoch (heiß)",
+        action: "Kabel des 2-poligen CTS am Thermostatgehäuse auf Kurzschluss gegen Masse prüfen. Stecker abziehen: springt der Wert in der App auf ca. -40 °C, ist der Sensor selbst defekt."
+      },
+      15: {
+        title: "Kühlmitteltemperatursensor (CTS) – Signal zu niedrig (kalt)",
+        action: "Stecker und Kontakte am CTS auf Korrosion oder Kabelbruch prüfen. Widerstand des Sensors kalt/warm messen – weicht er stark ab, CTS ersetzen."
+      },
+      21: {
+        title: "Drosselklappensensor (TPS) – Spannung zu hoch",
+        action: "TPS-Spannung im Leerlauf messen (Soll: ca. 0,45–0,60 V bei Zündung AN). Masseleitung und Stecker prüfen; ggf. TPS tauschen oder neu einstellen."
+      },
+      22: {
+        title: "Drosselklappensensor (TPS) – Spannung zu niedrig",
+        action: "5V-Referenzspannung am Stecker messen. Liegt Spannung an, aber das Signal bleibt unter ~0,2 V, TPS-Sensor ersetzen."
+      },
+      23: {
+        title: "Ansauglufttemperatursensor (IAT/MAT) – zu niedrig (kalt)",
+        action: "Stecker am Ansaugtrakt/Luftfilterkasten auf festen Sitz und Kabelbruch prüfen. Zeigt die Temperatur dauerhaft -40 °C, Sensor ersetzen."
+      },
+      24: {
+        title: "Geschwindigkeitssensor (VSS) – kein Signal",
+        action: "Stecker und Verkabelung am VSS hinten am Getriebe (TH700-R4) prüfen. Prüfen, ob der Tacho funktioniert – wenn nicht, VSS oder Ritzel/Geber erneuern."
+      },
+      25: {
+        title: "Ansauglufttemperatursensor (IAT/MAT) – zu hoch (heiß)",
+        action: "Leitung auf Kurzschluss gegen Masse prüfen. Stecker abziehen: fällt der Wert auf -40 °C, ist der IAT-Sensor defekt."
+      },
+      32: {
+        title: "AGR-System (EGR) – Fehler",
+        action: "Vakuumschläuche zum EGR-Ventil und EGR-Magnetventil (Solenoid) auf Risse prüfen. Membran im Ventil testen (Vakuumpumpe anlegen – Motor muss im Leerlauf unruhig werden/ausgehen)."
+      },
+      33: {
+        title: "MAP-Sensor – Spannung zu hoch (niedriges Vakuum)",
+        action: "Zuerst den dünnen Vakuumschlauch zum MAP-Sensor auf Risse/Abfall prüfen. Danach Ansaugtrakt mit Bremsenreiniger/Rauch auf Falschluft absuchen. Schläuche ok → MAP-Sensor tauschen."
+      },
+      34: {
+        title: "MAP-Sensor – Spannung zu niedrig (hohes Vakuum)",
+        action: "5V-Referenz und Masse am MAP-Stecker messen. Auf Kurzschluss in der Signalleitung prüfen; sonst MAP-Sensor ersetzen."
+      },
+      35: {
+        title: "Leerlaufregler (IAC) – Fehler / klemmt",
+        action: "IAC-Ventil und Luftkanal in der Drosselklappe mit Drosselklappenreiniger säubern. Danach auf Falschluft prüfen und einen IAC-Reset (Minimum Air Rate) durchführen."
+      },
+      41: {
+        title: "Zündung / EST-Signal Fehler",
+        action: "Stecker am Zündmodul (ICM) und Verteiler prüfen. Kabelbaum auf Wackelkontakt kontrollieren; ggf. ICM im Verteiler testen lassen oder tauschen."
+      },
+      42: {
+        title: "Zündzeitpunkt-Steuerung (EST) – Bypass-Kreis",
+        action: "Kommt oft vor, wenn der braun-schwarze EST-Bypass-Stecker zum Zündung einstellen abgezogen war → Batterie 20 Sek. abklemmen zum Löschen. Kommt er wieder: Kabel & ICM prüfen."
+      },
+      43: {
+        title: "Klopfsensor (ESC) – Fehler",
+        action: "Stecker unten am Motorblock auf Korrosion/Bruch prüfen (Kabel wird oft hart durch Hitze). Klopfsensor-Widerstand gegen Masse messen (Soll: ca. 3,3–4,5 kΩ bei den meisten GM V6)."
+      },
+      44: {
+        title: "Lambdasonde (O2) – Gemisch zu mager",
+        action: "Auf Falschluft (Unterdruckschläuche, Ansaugkrümmer-Dichtung) prüfen. Benzindruck messen (Soll 3.1L V6: ~40–47 psi). Sind Druck & Dichtheit ok, O2-Sonde und Einspritzdüsen prüfen."
+      },
+      45: {
+        title: "Lambdasonde (O2) – Gemisch zu fett",
+        action: "Benzindruckregler prüfen (Membran dicht? Kein Benzin im Vakuumschlauch?). Undichte Einspritzdüsen, zu hohen Benzindruck oder einen falsch messenden Kühlmitteltemperatursensor (CTS) checken."
+      },
+      51: {
+        title: "PROM / MemCal – Fehler",
+        action: "Batterie abklemmen, Steuergerät (ECM) öffnen und prüfen, ob der MemCal-Chip fest im Sockel sitzt. Bei Tuning-Chips prüfen, ob die Checksumme stimmt."
+      },
+      52: {
+        title: "Systemspannung / Öltemperatur-Kreis",
+        action: "Masseverbindungen am Motorblock/Karosserie und Batteriespannung prüfen. Tritt oft nur kurz nach einem Spannungseinbruch beim Starten auf → löschen und beobachten."
+      },
+      53: {
+        title: "Bordspannung zu hoch",
+        action: "Ladespannung bei laufendem Motor direkt an der Batterie messen (Soll: 13,5–14,8 V). Liegt sie über ~15–16 V, ist der Spannungsregler der Lichtmaschine defekt."
+      },
+      54: {
+        title: "Kraftstoffpumpen-Relais / Spannung zu niedrig",
+        action: "Kraftstoffpumpen-Relais, Sicherung und den Öldruckschalter (Backup-Versorgung) prüfen. Bei Zündung AN muss die Pumpe ca. 2 Sek. anlaufen."
+      },
+      55: {
+        title: "Steuergerät (ECM) – interner Fehler",
+        action: "Batterie-Massepunkte prüfen. Tritt der Code nach dem Löschen sofort wieder auf, ist meist das ECM (1227730) defekt und sollte getauscht werden."
+      }
+    };
+
+    let port, reader, writer, pollTimer = null, demoTimer = null;
+    let rxBuffer = [];
+    const MODE1_CMD = new Uint8Array([0xF4, 0x57, 0x01, 0x00, 0xB4]);
+
+    const statusEl = document.getElementById('status');
+    const logEl = document.getElementById('log');
+    const connectBtn = document.getElementById('connectBtn');
+    const pollBtn = document.getElementById('pollBtn');
+    const demoBtn = document.getElementById('demoBtn');
+    const disconnectBtn = document.getElementById('disconnectBtn');
+
+    function log(msg) {
+      const t = new Date().toLocaleTimeString();
+      logEl.textContent += `\n[${t}] ${msg}`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function updateUI(d) {
+      document.getElementById('rpm').textContent = d.rpm;
+      document.getElementById('coolant').textContent = d.coolant;
+      document.getElementById('tps').textContent = d.tps;
+      document.getElementById('kmh').textContent = d.kmh;
+      document.getElementById('o2').textContent = d.o2;
+      document.getElementById('batt').textContent = d.batt.toFixed(1);
+      document.getElementById('blm').textContent = d.blm;
+      document.getElementById('intVal').textContent = d.intVal;
+      document.getElementById('iac').textContent = d.iac;
+      document.getElementById('spark').textContent = d.spark;
+
+      const list = document.getElementById('dtcList');
+      const badge = document.getElementById('dtcBadge');
+      if (!d.dtcs || d.dtcs.length === 0) {
+        badge.textContent = 'Keine Fehler';
+        badge.className = 'badge ok';
+        list.innerHTML = 'Keine aktiven Fehlercodes erkannt.';
+      } else {
+        badge.textContent = `${d.dtcs.length} Code(s)`;
+        badge.className = 'badge err';
+        list.innerHTML = d.dtcs.map(code => {
+          const info = DTC_MAP[code] || { title: 'Unbekannter GM-Code', action: 'Bitte Verkabelung und Werkstatthandbuch prüfen.' };
+          return `<div class="dtc-item">
+            <div class="dtc-title">Code ${code}: ${info.title}</div>
+            <div class="dtc-action"><strong>Empfehlung:</strong> ${info.action}</div>
+          </div>`;
+        }).join('');
+      }
+    }
+
+    demoBtn.addEventListener('click', () => {
+      if (demoTimer) {
+        clearInterval(demoTimer);
+        demoTimer = null;
+        demoBtn.textContent = 'Beispiel / Demo starten';
+        statusEl.textContent = 'Nicht verbunden';
+        statusEl.className = 'status';
+        log('Demo gestoppt.');
+        return;
+      }
+      demoBtn.textContent = 'Demo stoppen';
+      statusEl.textContent = 'Demo-Modus aktiv';
+      statusEl.className = 'status demo';
+      log('Starte Beispiel-Simulation (inkl. Test-Codes 33 & 44 mit Empfehlung)...');
+
+      let step = 0;
+      demoTimer = setInterval(() => {
+        step++;
+        const rpm = Math.round(850 + Math.abs(Math.sin(step * 0.25)) * 2100);
+        const tps = Math.round(2 + Math.abs(Math.sin(step * 0.25)) * 38);
+        const kmh = rpm > 1200 ? Math.round((rpm - 900) / 28) : 0;
+        const o2 = Math.round(180 + Math.abs(Math.sin(step * 0.9)) * 680);
+        const fakeHex = `F4 92 01 00 00 00 00 00 A0 00 ${tps.toString(16).padStart(2,'0').toUpperCase()} ${Math.round(rpm/25).toString(16).padStart(2,'0').toUpperCase()} ...`;
+        log('DEMO RX: ' + fakeHex);
+
+        updateUI({
+          rpm,
+          coolant: Math.min(91, 68 + Math.floor(step / 2)),
+          tps,
+          kmh,
+          o2,
+          batt: 13.8 + Math.sin(step) * 0.2,
+          blm: 128 + (step % 5) - 2,
+          intVal: 126 + (step % 7),
+          iac: Math.max(18, 42 - Math.floor(step / 2)),
+          spark: 18 + Math.round(tps * 0.3),
+          dtcs: step % 8 < 5 ? [33, 44] : []
+        });
+      }, 600);
+    });
+
+    connectBtn.addEventListener('click', async () => {
+      if (demoTimer) demoBtn.click();
+      if (!('serial' in navigator)) {
+        alert('Web Serial API wird nur von Chrome/Edge auf dem PC unterstützt.');
+        return;
+      }
+      try {
+        const baudRate = parseInt(document.getElementById('baudSelect').value, 10);
+        port = await navigator.serial.requestPort();
+        await port.open({ baudRate, dataBits: 8, stopBits: 1, parity: 'none' });
+        writer = port.writable.getWriter();
+        reader = port.readable.getReader();
+        connectBtn.disabled = true;
+        pollBtn.disabled = false;
+        disconnectBtn.disabled = false;
+        statusEl.textContent = 'Verbunden';
+        statusEl.className = 'status ok';
+        log(`Verbunden mit ${baudRate} Baud.`);
+        readLoop();
+      } catch (e) {
+        log('Verbindungsfehler: ' + e.message);
+      }
+    });
+
+    pollBtn.addEventListener('click', () => {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        pollBtn.textContent = 'Live-Abfrage';
+        return;
+      }
+      pollBtn.textContent = 'Abfrage stoppen';
+      pollTimer = setInterval(async () => {
+        if (!writer) return;
+        try { await writer.write(MODE1_CMD); } catch (e) { log('Schreibfehler: ' + e.message); }
+      }, 300);
+    });
+
+    disconnectBtn.addEventListener('click', async () => {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      try {
+        if (reader) { await reader.cancel(); reader.releaseLock(); reader = null; }
+        if (writer) { writer.releaseLock(); writer = null; }
+        if (port) { await port.close(); port = null; }
+      } catch (e) {}
+      connectBtn.disabled = false;
+      pollBtn.disabled = true;
+      disconnectBtn.disabled = true;
+      pollBtn.textContent = 'Live-Abfrage';
+      statusEl.textContent = 'Nicht verbunden';
+      statusEl.className = 'status';
+      log('Getrennt.');
+    });
+
+    async function readLoop() {
+      while (port && port.readable && reader) {
+        try {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value && value.length) {
+            rxBuffer.push(...value);
+            log('RX: ' + Array.from(value).map(b => b.toString(16).padStart(2,'0').toUpperCase()).join(' '));
+            parsePacket();
+          }
+        } catch (e) {
+          log('Lesefehler: ' + e.message);
+          break;
+        }
+      }
+    }
+
+    function parsePacket() {
+      const idx = rxBuffer.findIndex((b, i) => b === 0xF4 && rxBuffer[i + 2] === 0x01);
+      if (idx === -1 || rxBuffer.length < idx + 25) return;
+      const p = rxBuffer.slice(idx);
+      rxBuffer = [];
+
+      updateUI({
+        coolant: Math.round(p[8] * 0.75 - 40),
+        tps: Math.round((p[10] / 255) * 100),
+        rpm: p[11] * 25,
+        kmh: Math.round(p[14] * 1.609),
+        o2: Math.round(p[15] * 4.44),
+        batt: p[21] / 10,
+        blm: p[19] || 128,
+        intVal: p[20] || 128,
+        iac: p[16] || 0,
+        spark: Math.round((p[18] || 0) * 0.35),
+        dtcs: decodeMalfunctionBits(p[3], p[4], p[5])
+      });
+    }
+
+    function decodeMalfunctionBits(b1, b2, b3) {
+      const dtcs = [];
+      const map1 = [[0x80,13],[0x40,14],[0x20,15],[0x10,21],[0x08,22],[0x04,23],[0x02,24],[0x01,25]];
+      const map2 = [[0x80,32],[0x40,33],[0x20,34],[0x10,35],[0x08,41],[0x04,42],[0x02,43],[0x01,44]];
+      const map3 = [[0x80,45],[0x40,51],[0x20,52],[0x10,53],[0x08,54],[0x04,55]];
+      map1.forEach(([m,c]) => { if (b1 & m) dtcs.push(c); });
+      map2.forEach(([m,c]) => { if (b2 & m) dtcs.push(c); });
+      map3.forEach(([m,c]) => { if (b3 & m) dtcs.push(c); });
+      return dtcs;
+    }
+  </script>
+</body>
+</html>
